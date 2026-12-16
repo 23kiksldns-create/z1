@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       snapshot:
-        description: 'Snapshot release tag (e.g. snap-363e8a9)'
+        description: 'Snapshot release tag (e.g. snap-934b447)'
         required: true
         type: string
       plan:
@@ -18,12 +18,12 @@ permissions:
   actions: read
 
 env:
-  PW_VERSION: '1.52.0'
+  PW_VERSION: 'latest'
 
 jobs:
   plan:
     name: Build Matrix (${{ inputs.plan }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.parse.outputs.matrix }}
@@ -73,10 +73,10 @@ jobs:
               for item in items:
                   if isinstance(item, str):
                       tid = item
-                      runner = "macos-latest" if tid == "safari" else "ubuntu-latest"
+                      runner = "macos-latest" if tid == "safari" else "ubuntu-24.04"
                   else:
                       tid = item["id"]
-                      runner = "macos-latest" if tid == "safari" else item.get("runner", "ubuntu-latest")
+                      runner = "macos-latest" if tid == "safari" else item.get("runner", "ubuntu-24.04")
                   out.append({"task": tid, "runner": runner})
               return out
 
@@ -113,7 +113,7 @@ jobs:
     name: Cache Math (${{ needs.plan.outputs.math_hash }})
     needs: plan
     if: needs.plan.outputs.needs_math == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Restore cached dist/math
@@ -202,7 +202,7 @@ jobs:
             .ci-pw
             ~/.cache/ms-playwright
             ~/Library/Caches/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ env.PW_VERSION }}-v1
+          key: ${{ runner.os }}-playwright-${{ env.PW_VERSION }}-v2
 
       - name: Install Playwright & browsers (chromium, webkit)
         run: |
@@ -211,10 +211,11 @@ jobs:
             npm --prefix .ci-pw init -y >/dev/null 2>&1 || true
             npm --prefix .ci-pw install --no-audit --no-fund "playwright@${PW_VERSION}" "playwright-core@${PW_VERSION}"
           fi
+          PW_BIN="./.ci-pw/node_modules/.bin/playwright"
           if [ "${{ runner.os }}" = "Linux" ]; then
-            npx --prefix .ci-pw playwright install-deps chromium webkit
+            "$PW_BIN" install-deps chromium webkit
           fi
-          npx --prefix .ci-pw playwright install chromium webkit
+          "$PW_BIN" install chromium webkit
 
       - name: Execute qa/ci/run.sh ${{ matrix.task }}
         env:
