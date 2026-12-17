@@ -237,6 +237,25 @@ jobs:
           CI_RUN_ID: ${{ github.run_id }}
         run: bash qa/ci/run.sh "${{ matrix.task }}"
 
+      - name: Compute 17f proof digest (ADMISSION/INDEPENDENT)
+        id: proof
+        run: |
+          if [ -f "qa/ADMISSION.json" ]; then
+            echo "file=qa/ADMISSION.json" >> "$GITHUB_OUTPUT"
+            echo "digest=$(sha256sum qa/ADMISSION.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          elif [ -f "qa/INDEPENDENT.json" ]; then
+            echo "file=qa/INDEPENDENT.json" >> "$GITHUB_OUTPUT"
+            echo "digest=$(sha256sum qa/INDEPENDENT.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload 17f proof artifact
+        if: steps.proof.outputs.digest != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: av-${{ steps.proof.outputs.digest }}
+          path: ${{ steps.proof.outputs.file }}
+          retention-days: 14
+
       - name: Upload ci-results (${{ matrix.task }})
         if: always()
         uses: actions/upload-artifact@v4
