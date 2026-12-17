@@ -82,6 +82,10 @@ jobs:
 
           tasks = normalize(plan.get("tasks", []))
           post_tasks = normalize(plan.get("post_tasks", []))
+          macos_tasks = [t for t in (tasks + post_tasks) if "macos" in t["runner"]]
+          if len(macos_tasks) > 1:
+              print(f"ERROR (§13): at most 1 macos-latest job allowed per run, got {len(macos_tasks)}", file=sys.stderr)
+              sys.exit(1)
           needs_math = bool(plan.get("needs_math", True))
 
           commit = snapshot[5:] if snapshot.startswith("snap-") else snapshot
@@ -147,6 +151,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
       - name: Ensure zstd & ffmpeg
@@ -244,6 +249,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix: ${{ fromJson(needs.plan.outputs.post_matrix) }}
     steps:
       - name: Ensure zstd
