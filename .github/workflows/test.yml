@@ -153,7 +153,7 @@ jobs:
         run: |
           if [ "${{ runner.os }}" = "Linux" ]; then
             if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v zstd >/dev/null 2>&1; then
-              sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg zstd
+              (sudo rm -f /etc/apt/sources.list.d/*microsoft* 2>/dev/null || true) && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends ffmpeg zstd
             fi
           else
             if ! command -v zstd >/dev/null 2>&1; then brew install zstd; fi
