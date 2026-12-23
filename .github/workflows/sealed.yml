@@ -25,12 +25,14 @@ jobs:
         with: {python-version: '3.12'}
       - name: tools
         run: |
+          printf 'Acquire::http::Timeout "12";\nAcquire::https::Timeout "12";\nAcquire::Retries "4";\n' | sudo tee /etc/apt/apt.conf.d/99fast >/dev/null
+          again() { for n in 1 2 3; do timeout -k 5 "$1" bash -c "$2" && return 0; sudo pkill -x apt-get || true; sudo dpkg --configure -a >/dev/null 2>&1 || true; sleep 3; done; return 1; }
           python3 -m pip install --quiet zstandard pillow numpy
           command -v zstd >/dev/null && command -v ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends zstd ffmpeg >/dev/null; }
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && echo '{"private":true}' >package.json
           npm install --silent --no-audit --no-fund playwright playwright-core
-          npx playwright install-deps chromium webkit >/dev/null 2>&1
-          npx playwright install chromium webkit >/dev/null 2>&1
+          again 170 'npx playwright install-deps chromium webkit >/dev/null 2>&1'
+          again 120 'npx playwright install chromium webkit >/dev/null 2>&1'
       - name: open
         env:
           GH_TOKEN: ${{ github.token }}
