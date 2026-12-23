@@ -1,0 +1,71 @@
+name: sealed
+run-name: ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {description: tag, required: true, type: string}
+      parts: {description: 'JSON list', required: true, type: string}
+      parallel: {description: parallel, default: '8', type: string}
+permissions:
+  contents: read
+jobs:
+  part:
+    name: part ${{ matrix.i }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel) }}
+      matrix:
+        i: ${{ fromJSON(inputs.parts) }}
+    steps:
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: tools
+        run: |
+          python3 -m pip install --quiet zstandard pillow numpy
+          command -v zstd >/dev/null && command -v ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends zstd ffmpeg >/dev/null; }
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && echo '{"private":true}' >package.json
+          npm install --silent --no-audit --no-fund playwright playwright-core
+          npx playwright install-deps chromium webkit >/dev/null 2>&1
+          npx playwright install chromium webkit >/dev/null 2>&1
+      - name: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          K: ${{ secrets.SEAL }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/in" "$RUNNER_TEMP/w"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.bin' -D "$RUNNER_TEMP/in" >/dev/null 2>&1
+          cat "$RUNNER_TEMP"/in/*.bin | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:K 2>/dev/null | tar -x -C "$RUNNER_TEMP/w" >/dev/null 2>&1
+          cd "$RUNNER_TEMP/w" && tar --zstd -xf p.tar.zst >/dev/null 2>&1 && rm -rf "$RUNNER_TEMP/in" p.tar.zst
+      - name: work
+        env:
+          I: ${{ matrix.i }}
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          cd "$RUNNER_TEMP/w"
+          t="$(sed -n "${I}p" TASKS)"
+          mkdir -p ci-results
+          code=0; bash qa/ci/run.sh "$t" >"ci-results/$I.log" 2>&1 || code=1
+          echo "$code" >"$RUNNER_TEMP/code"
+      - name: close
+        if: always()
+        env:
+          I: ${{ matrix.i }}
+          K: ${{ secrets.SEAL }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/w/ci-results"
+          tar -c -C "$RUNNER_TEMP/w" ci-results 2>/dev/null | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:K -out "$RUNNER_TEMP/out/$I.bin" 2>/dev/null
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r${{ matrix.i }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 7
+      - name: result
+        run: exit "$(cat "$RUNNER_TEMP/code")"
